@@ -23,7 +23,7 @@
 
 services:
   data:
-    image: ghcr.io/mitsurutech/dataframes-python:pandas3.1.2-polars2.2.0-duckdb2.0.1-python3.12.15
+    image: ghcr.io/mitsurutech/dataframes-python:pandas3.1.2-polars2.2.0-duckdb2.0.1-python3.12.15@sha256:062d73756a029e8f7c9a27b956be169ee66f0b32e739e10ccd59929b2a9a5a09
     user: "65532:65532"
     working_dir: /tmp
     environment:
