@@ -1,0 +1,160 @@
+# pandas, Polars and DuckDB side by side: one Python with all three, a term of sales at a
+# college cafe's three counters, and short scripts that ask the same question of the same file
+# with each tool and check that the answers agree.
+#
+# Your copy is the only thing in this lab, and it has no way out to the internet: nothing is
+# downloaded, and sales.csv is made when the lab starts, from a fixed seed, so every copy holds
+# the same 6,000 rows (day, counter, item, qty and pence, money in whole pence).
+#
+# One service, data. The terminal beside the lab reaches its Python with docker exec, for
+# example
+#   docker exec data python3 look.py         a first look at sales.csv with pandas
+#   docker exec data python3 ask_polars.py   how much each counter took, asked with Polars
+#   docker exec data python3 compare.py      the same question in pandas, Polars and DuckDB
+# ask_pandas.py and ask_duckdb.py ask it with the other two tools. make_data.py makes a bigger
+# file when you ask, for example
+#   docker exec data python3 make_data.py 200000 big.csv
+#
+# Hand in one question of your own (for example which item earned most at the Library) asked
+# with all three tools, the three answers, and a sentence on how you checked that they agree.
+#
+# The service runs as an unprivileged account. Nothing is saved: copy your work out before you
+# stop the lab, because stopping it forgets every file you changed.
+
+services:
+  data:
+    image: ghcr.io/mitsurutech/dataframes-python:pandas3.1.2-polars2.2.0-duckdb2.0.1-python3.12.15
+    user: "65532:65532"
+    working_dir: /tmp
+    environment:
+      HOME: /tmp
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONUNBUFFERED: "1"
+    entrypoint:
+      - sh
+      - -c
+      - |
+        cd /tmp
+        cat > make_data.py <<'PY'
+        """Makes sales.csv: a term of sales at a college cafe's three counters, the same every time.
+
+            python3 make_data.py                  6,000 rows into sales.csv
+            python3 make_data.py 2000000 big.csv  as many rows as you ask for, into the file you name
+
+        One row is one sale: the day, the counter, the item, how many and what it cost in pence.
+        Money is kept in whole pence, so a total is exact in every tool.
+        """
+        import csv
+        import os
+        import random
+        import sys
+        from datetime import date, timedelta
+
+        PRICES = {"tea": 120, "coffee": 180, "water": 90, "cookie": 85, "toastie": 320, "soup": 250}
+        COUNTERS = ["Main hall", "Library", "Sports hall"]
+
+        rows = int(sys.argv[1]) if len(sys.argv) > 1 else 6000
+        name = sys.argv[2] if len(sys.argv) > 2 else "sales.csv"
+        rng = random.Random(2026)
+        first = date(2026, 9, 7)
+        # Written under another name and then renamed, so nobody ever reads a half-written file.
+        part = name + ".part"
+        with open(part, "w", newline="") as f:
+            out = csv.writer(f, lineterminator="\n")
+            out.writerow(["day", "counter", "item", "qty", "pence"])
+            for _ in range(rows):
+                day = first + timedelta(days=rng.randrange(70))
+                counter = rng.choices(COUNTERS, weights=[5, 2, 3])[0]
+                item = rng.choices(list(PRICES), weights=[4, 5, 3, 4, 2, 2])[0]
+                qty = rng.choices([1, 2, 3], weights=[7, 2, 1])[0]
+                out.writerow([day.isoformat(), counter, item, qty, qty * PRICES[item]])
+        os.replace(part, name)
+        print("wrote", rows, "rows to", name)
+        PY
+        cat > look.py <<'PY'
+        """A first look at sales.csv with pandas: how big it is, its first rows and each column's type."""
+        import pandas as pd
+
+        sales = pd.read_csv("sales.csv")
+        print("rows and columns:", sales.shape)
+        print(sales.head(5))
+        print(sales.dtypes)
+        PY
+        cat > ask_pandas.py <<'PY'
+        """How much did each counter take? Asked with pandas."""
+        import pandas as pd
+
+
+        def answer():
+            sales = pd.read_csv("sales.csv")
+            totals = sales.groupby("counter")["pence"].sum()
+            return {counter: int(pence) for counter, pence in totals.items()}
+
+
+        if __name__ == "__main__":
+            for counter, pence in answer().items():
+                print(counter, pence)
+        PY
+        cat > ask_polars.py <<'PY'
+        """How much did each counter take? Asked with Polars."""
+        import polars as pl
+
+
+        def answer():
+            sales = pl.read_csv("sales.csv")
+            totals = sales.group_by("counter").agg(pl.col("pence").sum())
+            return {counter: int(pence) for counter, pence in totals.iter_rows()}
+
+
+        if __name__ == "__main__":
+            for counter, pence in answer().items():
+                print(counter, pence)
+        PY
+        cat > ask_duckdb.py <<'PY'
+        """How much did each counter take? Asked with DuckDB, in SQL, straight from the file."""
+        import duckdb
+
+
+        def answer():
+            rows = duckdb.sql("SELECT counter, SUM(pence) FROM 'sales.csv' GROUP BY counter").fetchall()
+            return {counter: int(pence) for counter, pence in rows}
+
+
+        if __name__ == "__main__":
+            for counter, pence in answer().items():
+                print(counter, pence)
+        PY
+        cat > compare.py <<'PY'
+        """Asks the same question with pandas, Polars and DuckDB, and checks that the three answers agree.
+
+        Each tool hands back the counters in an order of its own, so the answers are compared as
+        counter and total pairs, sorted by counter, never in the order they came out.
+        """
+        import ask_duckdb
+        import ask_pandas
+        import ask_polars
+
+        answers = {"pandas": ask_pandas.answer(), "polars": ask_polars.answer(), "duckdb": ask_duckdb.answer()}
+        for tool, totals in answers.items():
+            print(f"{tool:7} came out as {list(totals)}")
+        pairs = {tool: sorted(totals.items()) for tool, totals in answers.items()}
+        for counter, pence in pairs["pandas"]:
+            print(f"{counter:12} pandas {pence:>7}  polars {dict(pairs['polars']).get(counter, '-'):>7}  duckdb {dict(pairs['duckdb']).get(counter, '-'):>7}")
+        if pairs["pandas"] == pairs["polars"] == pairs["duckdb"]:
+            print("all three agree")
+        else:
+            print("they do NOT agree: look for the tool whose column differs")
+        PY
+        python3 make_data.py
+        exec python3 -c "import signal; signal.sigwait([signal.SIGTERM, signal.SIGINT])"
+    healthcheck:
+      test: ["CMD", "test", "-s", "/tmp/sales.csv"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    labels:
+      lab.title: pandas, Polars and DuckDB
