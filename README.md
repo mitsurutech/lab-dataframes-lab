@@ -17,6 +17,7 @@ One service, `data`, on [`ghcr.io/mitsurutech/dataframes-python`](https://github
 - `ask_pandas.py`, `ask_polars.py` and `ask_duckdb.py`, the same question with each tool: the pence each counter took.
 - `compare.py`, which asks all three, sorts the answers and checks that they agree.
 - `make_data.py`, which made the file and makes a bigger one when asked.
+- `week.csv`, a week from a new till with gaps in it and one price typed in pounds, and four scripts that read it: `show_types.py` (the type each tool gives each column), `dates.py`, `naive_sum.py` and `clean_sum.py`, for the module's lesson on types and missing values.
 
 ## What it shows
 

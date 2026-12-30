@@ -17,6 +17,7 @@ Ein Dienst, `data`, auf [`ghcr.io/mitsurutech/dataframes-python`](https://github
 - `ask_pandas.py`, `ask_polars.py` und `ask_duckdb.py`, dieselbe Frage mit jedem Werkzeug: die Pence, die jede Theke eingenommen hat.
 - `compare.py`, das alle drei fragt, die Antworten sortiert und prüft, dass sie übereinstimmen.
 - `make_data.py`, das die Datei erzeugt hat und auf Wunsch eine größere erzeugt.
+- `week.csv`, eine Woche aus einer neuen Kasse mit Lücken und einem in Pfund eingetippten Preis, und vier Skripte, die sie lesen: `show_types.py` (welchen Typ jedes Werkzeug jeder Spalte gibt), `dates.py`, `naive_sum.py` und `clean_sum.py`, für die Lektion des Moduls über Typen und fehlende Werte.
 
 ## Was es zeigt
 

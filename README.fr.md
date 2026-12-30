@@ -17,6 +17,7 @@ Un seul service, `data`, sur [`ghcr.io/mitsurutech/dataframes-python`](https://g
 - `ask_pandas.py`, `ask_polars.py` et `ask_duckdb.py`, la même question avec chaque outil : les pence encaissés par chaque comptoir.
 - `compare.py`, qui interroge les trois, trie les réponses et vérifie qu'elles concordent.
 - `make_data.py`, qui a créé le fichier et en crée un plus grand sur demande.
+- `week.csv`, une semaine d'une nouvelle caisse, avec des trous et un prix tapé en livres, et quatre scripts qui le lisent : `show_types.py` (le type que chaque outil donne à chaque colonne), `dates.py`, `naive_sum.py` et `clean_sum.py`, pour la leçon du module sur les types et les valeurs manquantes.
 
 ## Ce qu'il montre
 

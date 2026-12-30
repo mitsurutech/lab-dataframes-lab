@@ -14,6 +14,10 @@
 # ask_pandas.py and ask_duckdb.py ask it with the other two tools. make_data.py makes a bigger
 # file when you ask, for example
 #   docker exec data python3 make_data.py 200000 big.csv
+# week.csv is a week from a new till with gaps in it and one price typed in pounds. show_types.py,
+# dates.py, naive_sum.py and clean_sum.py show how each tool reads its types and its missing
+# values, for example
+#   docker exec data python3 show_types.py week.csv
 #
 # Hand in one question of your own (for example which item earned most at the Library) asked
 # with all three tools, the three answers, and a sentence on how you checked that they agree.
@@ -144,6 +148,109 @@ services:
             print("all three agree")
         else:
             print("they do NOT agree: look for the tool whose column differs")
+        PY
+        cat > week.csv <<'PY'
+        day,counter,item,qty,pence
+        2026-11-16,Main hall,tea,1,120
+        2026-11-16,Library,coffee,2,360
+        2026-11-16,Pop-up,soup,1,
+        2026-11-17,Main hall,toastie,1,320
+        2026-11-17,Sports hall,water,1,90
+        2026-11-17,Library,soup,1,£2.50
+        2026-11-17,Pop-up,tea,1,
+        2026-11-18,Main hall,coffee,1,180
+        2026-11-18,Sports hall,toastie,1,320
+        2026-11-18,Library,tea,2,240
+        2026-11-18,Pop-up,water,2,
+        2026-11-19,Main hall,soup,1,
+        2026-11-19,Sports hall,cookie,2,170
+        PY
+        cat > show_types.py <<'PY'
+        """The type each tool gives each column of a file, read with no help.
+
+            python3 show_types.py sales.csv
+            python3 show_types.py week.csv
+        """
+        import sys
+
+        import duckdb
+        import pandas as pd
+        import polars as pl
+
+        name = sys.argv[1] if len(sys.argv) > 1 else "sales.csv"
+        by_pandas = pd.read_csv(name).dtypes
+        by_polars = pl.read_csv(name).schema
+        table = duckdb.sql(f"SELECT * FROM '{name}'")
+        by_duckdb = dict(zip(table.columns, table.types))
+        print(f"{'column':8} {'pandas':8} {'polars':8} duckdb")
+        for column in by_pandas.index:
+            print(f"{column:8} {str(by_pandas[column]):8} {str(by_polars[column]):8} {by_duckdb[column]}")
+        PY
+        cat > dates.py <<'PY'
+        """How many days from the first sale to the last? Only a date can be taken from a date."""
+        import duckdb
+        import pandas as pd
+        import polars as pl
+
+        as_text = pd.read_csv("sales.csv")["day"]
+        try:
+            print("pandas, day as text:", as_text.max() - as_text.min())
+        except TypeError as error:
+            print("pandas, day as text: TypeError:", error)
+
+        by_pandas = pd.read_csv("sales.csv", parse_dates=["day"])["day"]
+        by_polars = pl.read_csv("sales.csv", try_parse_dates=True)["day"]
+        day_type = duckdb.sql("SELECT day FROM 'sales.csv'").types[0]
+        first, last = duckdb.sql("SELECT MIN(day), MAX(day) FROM 'sales.csv'").fetchall()[0]
+        print("pandas  day is", by_pandas.dtype, " days apart:", (by_pandas.max() - by_pandas.min()).days)
+        print("polars  day is", by_polars.dtype, " days apart:", (by_polars.max() - by_polars.min()).days)
+        print("duckdb  day is", day_type, " days apart:", (last - first).days)
+        PY
+        cat > naive_sum.py <<'PY'
+        """Each counter's pence in week.csv, asked of each tool as if every cell held a number."""
+        import duckdb
+        import pandas as pd
+        import polars as pl
+
+
+        def first_line(error):
+            return type(error).__name__ + ": " + str(error).strip().splitlines()[0]
+
+
+        try:
+            print("pandas:", pd.read_csv("week.csv").groupby("counter")["pence"].sum().to_dict())
+        except Exception as error:
+            print("pandas:", first_line(error))
+        try:
+            print("polars:", pl.read_csv("week.csv").group_by("counter").agg(pl.col("pence").sum()).sort("counter").rows())
+        except Exception as error:
+            print("polars:", first_line(error))
+        try:
+            print("duckdb:", duckdb.sql("SELECT counter, SUM(pence) FROM 'week.csv' GROUP BY counter ORDER BY counter").fetchall())
+        except Exception as error:
+            print("duckdb:", first_line(error))
+        PY
+        cat > clean_sum.py <<'PY'
+        """Each counter's pence in week.csv, every cell that is not a whole number read as missing."""
+        import duckdb
+        import pandas as pd
+        import polars as pl
+
+        week = pd.read_csv("week.csv")
+        week["pence"] = pd.to_numeric(week["pence"], errors="coerce").astype("Int64")
+        by_pandas = week.groupby("counter")["pence"].sum()
+        missing_pandas = int(week["pence"].isna().sum())
+
+        week = pl.read_csv("week.csv").with_columns(pl.col("pence").cast(pl.Int64, strict=False))
+        by_polars = dict(week.group_by("counter").agg(pl.col("pence").sum()).iter_rows())
+        missing_polars = week["pence"].null_count()
+
+        by_duckdb = dict(duckdb.sql("SELECT counter, SUM(TRY_CAST(pence AS INTEGER)) FROM 'week.csv' GROUP BY counter").fetchall())
+        missing_duckdb = duckdb.sql("SELECT COUNT(*) - COUNT(TRY_CAST(pence AS INTEGER)) FROM 'week.csv'").fetchall()[0][0]
+
+        print("missing pence:  pandas", missing_pandas, " polars", missing_polars, " duckdb", missing_duckdb)
+        for counter in sorted(by_duckdb):
+            print(f"{counter:12} pandas {by_pandas[counter]!s:>5}  polars {by_polars[counter]!s:>5}  duckdb {by_duckdb[counter]!s:>5}")
         PY
         python3 make_data.py
         exec python3 -c "import signal; signal.sigwait([signal.SIGTERM, signal.SIGINT])"

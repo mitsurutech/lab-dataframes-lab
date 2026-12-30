@@ -14,10 +14,10 @@ same() { # same <what> <expected> <actual>
 sorted() { printf '%s\n' "$1" | sort; }
 
 echo "- src/ holds exactly the files the compose file writes, and the data is made at start"
-for f in make_data.py look.py ask_pandas.py ask_polars.py ask_duckdb.py compare.py; do
+for f in make_data.py look.py ask_pandas.py ask_polars.py ask_duckdb.py compare.py week.csv show_types.py dates.py naive_sum.py clean_sum.py; do
   diff <(docker exec "$DATA" cat "/tmp/$f") "$ROOT/src/$f"
 done
-same "ls" "$(printf '%s\n' ask_duckdb.py ask_pandas.py ask_polars.py compare.py look.py make_data.py sales.csv)" "$(in_lab ls)"
+same "ls" "$(printf '%s\n' ask_duckdb.py ask_pandas.py ask_polars.py clean_sum.py compare.py dates.py look.py make_data.py naive_sum.py sales.csv show_types.py week.csv)" "$(in_lab ls)"
 same "head" "day,counter,item,qty,pence
 2026-09-22,Main hall,soup,1,250
 2026-09-20,Sports hall,toastie,1,320
@@ -65,3 +65,18 @@ done
 echo "- make_data.py makes a bigger file when asked"
 same "make_data.py" "wrote 200000 rows to big.csv" "$(in_lab python3 make_data.py 200000 big.csv)"
 same "wc" "200001 big.csv" "$(in_lab wc -l big.csv)"
+
+echo "- the day is text in pandas and Polars and a date in DuckDB, and 69 days apart once parsed"
+same "show_types.py sales.csv's day" "day      str      String   DATE" "$(in_lab python3 show_types.py sales.csv | grep '^day ')"
+same "dates.py's last line" "duckdb  day is DATE  days apart: 69" "$(in_lab python3 dates.py | tail -n 1)"
+
+echo "- one price typed in pounds makes week.csv's pence text in every tool"
+same "show_types.py week.csv's pence" "pence    str      String   VARCHAR" "$(in_lab python3 show_types.py week.csv | grep '^pence ')"
+same "naive_sum.py's pandas line" "pandas: {'Library': '360£2.50240', 'Main hall': '120320180', 'Pop-up': '', 'Sports hall': '90320170'}" "$(in_lab python3 naive_sum.py | head -n 1)"
+
+echo "- a cast leaves five gaps, and an empty group sums to 0 in pandas and Polars and to None in DuckDB"
+same "clean_sum.py" "missing pence:  pandas 5  polars 5  duckdb 5
+Library      pandas   600  polars   600  duckdb   600
+Main hall    pandas   620  polars   620  duckdb   620
+Pop-up       pandas     0  polars     0  duckdb  None
+Sports hall  pandas   580  polars   580  duckdb   580" "$(in_lab python3 clean_sum.py)"
